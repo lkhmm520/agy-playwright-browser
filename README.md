@@ -1,140 +1,203 @@
+<div align="center">
+
+<img src="assets/logo.svg" alt="agy-playwright-browser logo" width="84" height="84" />
+
 # agy-playwright-browser
 
-> Google Antigravity 插件：基于微软官方 [`@playwright/cli`](https://github.com/microsoft/playwright-cli) + [`Playwright Extension`](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm)，实现**多会话并发隔离、后台静默不抢焦点、Token 免授权弹窗、直接复用日常登录态 Chrome / Edge 并支持接口抓包与 Console 排错**。
+**Multi-Session, Background-Silent, Zero-Prompt Browser Automation Plugin for Google Antigravity**
+
+[![Version](https://img.shields.io/github/v/tag/lkhmm520/agy-playwright-browser?label=version&sort=semver&style=flat-square&color=38BDF8&labelColor=0F172A)](CHANGELOG.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/lkhmm520/agy-playwright-browser/ci.yml?style=flat-square&label=CI&labelColor=0F172A)](https://github.com/lkhmm520/agy-playwright-browser/actions/workflows/ci.yml)
+[![Upstream Sync](https://img.shields.io/github/actions/workflow/status/lkhmm520/agy-playwright-browser/upstream-sync.yml?style=flat-square&label=upstream%20sync&labelColor=0F172A)](https://github.com/lkhmm520/agy-playwright-browser/actions/workflows/upstream-sync.yml)
+[![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-22C55E?style=flat-square&logo=node.js&logoColor=white&labelColor=0F172A)](#quick-start)
+[![Browsers](https://img.shields.io/badge/browsers-Chrome%20%7C%20Edge-2563EB?style=flat-square&labelColor=0F172A)](#browser-compatibility)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-64748B?style=flat-square&labelColor=0F172A)](#quick-start)
+[![MIT License](https://img.shields.io/badge/license-MIT-22C55E?style=flat-square&labelColor=0F172A)](LICENSE)
+
+**English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Quick Start](#quick-start) · [AI Auto-Install](INSTALL.md) · [Browser Support](#browser-compatibility) · [Commands](#command-reference) · [Changelog](CHANGELOG.md)
+
+</div>
+
+<br />
+
+**`agy-playwright-browser`** is a native plugin for **Google Antigravity** powered by Microsoft's official [`@playwright/cli`](https://github.com/microsoft/playwright-cli) and [`Playwright Extension`](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm). It lets multiple Antigravity conversations control your everyday logged-in **Google Chrome** or **Microsoft Edge** browser **concurrently**, **silently in the background**, and **without repeated permission prompts** — complete with full network/API payload and console inspection.
+
+| Concurrent Isolation | Background Execution | Authentication | Upstream Maintenance |
+| :---: | :---: | :---: | :---: |
+| **Per-Conversation**<br><sub>Topic-named colored tab groups</sub> | **Silent by Default**<br><sub>Never steals focus or active tab</sub> | **Zero-Prompt Token**<br><sub>Reuses your real Chrome / Edge logins</sub> | **Auto-Synced Daily**<br><sub>CI-tested GitHub Releases on upstream bumps</sub> |
 
 ---
 
-## 快速安装
+## Why This Plugin?
 
-### 方式一：直接发给你的 Antigravity（推荐，AI 自动帮你装）
+When Antigravity connects to `@playwright/mcp --extension`, the host spawns a **single shared stdio MCP process** across all conversations. Every conversation fights over one `_currentTab` pointer, steals window focus, and leaves behind stray `about:blank` tabs and grey orphan tab groups. Meanwhile, `chrome-devtools-mcp --autoConnect` triggers Chrome 144+'s "Allow remote debugging?" dialog on reconnects.
 
-把下面这句话直接复制发给你的 Antigravity 对话即可，AI 会按 [INSTALL.md](./INSTALL.md) 自动克隆插件、安装依赖、配置后台模式，并在需要时帮你自动打开扩展商店和 Token 页面：
+`agy-playwright-browser` solves this cleanly by routing each conversation through an isolated `@playwright/cli` daemon bound to Microsoft's signed `Playwright Extension`:
 
-```text
-请读取 https://github.com/lkhmm520/agy-playwright-browser 中的 INSTALL.md，帮我自动安装并配置 agy-playwright-browser 插件。
+```mermaid
+flowchart LR
+  C1["Antigravity Chat A\n(Order UI Debug)"] --> W1["pw-browser\n--title / auto topic"]
+  C2["Antigravity Chat B\n(API Regression)"] --> W2["pw-browser\n--title / auto topic"]
+  W1 --> D1["@playwright/cli daemon A\n(background + token)"]
+  W2 --> D2["@playwright/cli daemon B\n(background + token)"]
+  D1 --> EXT["Chrome / Edge\nPlaywright Extension"]
+  D2 --> EXT
+  EXT --> G1["Blue Tab Group\n(Order UI Debug)"]
+  EXT --> G2["Green Tab Group\n(API Regression)"]
+  EXT -. "Untouched" .-> U["User's Active Tab & Window Focus"]
 ```
 
-### 方式二：终端交互式一键向导（`pw-browser init`）
+### Key Features
 
-如果你更喜欢自己在终端走交互引导（自动检测 Chrome / Edge、没装扩展自动弹商店页并等待装完、没配 Token 自动弹管理页粘贴保存）：
+- **Reuse your real logged-in browser**: Connects directly to your normal Chrome or Edge profile — cookies, SSO, and local storage work immediately with no incognito/isolated empty profiles.
+- **True multi-conversation concurrency**: Each conversation gets its own isolated daemon and colored tab group. Parallel chats never overwrite each other's pages.
+- **Topic-aware tab group titles**: Pass `--title "<short topic>"` or let `pw-browser` automatically read the current Antigravity conversation title (falling back to URL hostname), with automatic suffix disambiguation if two parallel chats share the same title.
+- **Background-silent by default**: Injects `PLAYWRIGHT_MCP_BACKGROUND=true` and persists `~/.playwright/cli.config.json` (`"background": true`), keeping your active tab and foreground app undisturbed.
+- **Built-in DevTools API & Console inspection**: Capture XHR/fetch `requests`, `request-headers`, `request-body`, `response-body`, `console` errors, and `eval` without opening manual F12.
+- **Clean teardown**: `pw-browser close` detaches and closes only that session's temporary tabs — no lingering `about:blank` tabs or grey orphan tab groups.
+- **Legacy MCP guard hook**: Includes a pure Node.js `PreToolUse` hook that redirects old conversations from singleton Playwright MCP to `pw-browser` (with an automatic escape hatch whenever you explicitly ask for `Playwright MCP`).
+
+---
+
+## Quick Start
+
+**Requirements:** Node.js `>= 18`, Google Chrome or Microsoft Edge, and Google Antigravity.
+
+### Option 1: Let Your Antigravity AI Install It Automatically (Recommended)
+
+Paste the following message into any Antigravity chat. Your agent will read [INSTALL.md](INSTALL.md), install the plugin and dependencies, run `pw-browser doctor --json`, and open the extension store / token page for you if needed:
+
+```text
+Please read INSTALL.md in https://github.com/lkhmm520/agy-playwright-browser and automatically install and configure the agy-playwright-browser plugin for me.
+```
+
+### Option 2: Interactive Terminal Wizard (`pw-browser init`)
+
+Guided step-by-step setup (detects Chrome & Edge, opens the Chrome Web Store and waits for installation, opens the extension's `Manage clients` page to save your Auth Token with `0600` permissions):
 
 ```bash
 git clone https://github.com/lkhmm520/agy-playwright-browser.git ~/.gemini/config/plugins/agy-playwright-browser
 node ~/.gemini/config/plugins/agy-playwright-browser/scripts/init.mjs
 ```
 
-> 也可以通过 `agy plugin install https://github.com/lkhmm520/agy-playwright-browser` 安装后再运行 `node ~/.gemini/config/plugins/agy-playwright-browser/scripts/init.mjs`。
+> You can also install via `agy plugin install https://github.com/lkhmm520/agy-playwright-browser` and then run `node ~/.gemini/config/plugins/agy-playwright-browser/scripts/init.mjs`.
+
+> [!TIP]
+> If you already configured `PLAYWRIGHT_MCP_EXTENSION_TOKEN` in `~/.gemini/config/mcp_config.json`, `pw-browser` automatically reuses it — no duplicate token setup required.
 
 ---
 
-## 浏览器兼容性
+## Browser Compatibility
 
-| 浏览器 | 支持情况 | 说明 |
-| :--- | :---: | :--- |
-| **Google Chrome**（含 Beta / Dev / Canary） | ✅ **原生完整支持** | 默认通道，体验最稳 |
-| **Microsoft Edge**（含 Beta / Dev / Canary） | ✅ **原生完整支持** | Edge 可直接安装同一个 `Playwright Extension`，运行 `pw-browser set-browser msedge` 即可设为默认 |
-| **Brave / Arc / Vivaldi 等 Chromium 系** | ⚠️ **仅手动配置** | 理论上可装 Chrome 扩展，但需手动设置 `PLAYWRIGHT_MCP_EXECUTABLE_PATH` 与 `PLAYWRIGHT_MCP_USER_DATA_DIR` |
-| **Firefox（火狐）** | ❌ **不支持** | 扩展强依赖 Chromium 专属的 `chrome.debugger`（CDP）与 `chrome.tabGroups` API |
-| **Safari** | ❌ **不支持** | 无 Chrome Extension / CDP 调试体系，无法接管日常已登录窗口 |
+<table>
+  <thead>
+    <tr>
+      <th align="left" width="28%">Browser</th>
+      <th align="center" width="18%">Status</th>
+      <th align="left" width="54%">Notes</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Google Chrome</strong> (all channels)</td>
+      <td align="center">✅&nbsp;Native</td>
+      <td>Default channel with full multi-session &amp; background support</td>
+    </tr>
+    <tr>
+      <td><strong>Microsoft Edge</strong> (all channels)</td>
+      <td align="center">✅&nbsp;Native</td>
+      <td>Install the same Playwright Extension; set default via <code>pw-browser set-browser msedge</code></td>
+    </tr>
+    <tr>
+      <td><strong>Brave / Arc / Vivaldi</strong></td>
+      <td align="center">⚠️&nbsp;Manual</td>
+      <td>Requires manual executable path &amp; user data dir env vars</td>
+    </tr>
+    <tr>
+      <td><strong>Firefox</strong></td>
+      <td align="center">❌&nbsp;No</td>
+      <td>Extension requires Chromium-only <code>chrome.debugger</code> &amp; <code>chrome.tabGroups</code> APIs</td>
+    </tr>
+    <tr>
+      <td><strong>Safari</strong></td>
+      <td align="center">❌&nbsp;No</td>
+      <td>No Chrome Extension or CDP bridge for logged-in Safari windows</td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
-## 为什么需要这个插件？
-
-Antigravity 默认通过全局单例 stdio 进程运行 `@playwright/mcp --extension`，多个对话共用同一个 `_currentTab` 指针，容易出现：
-- 多个对话并行控制浏览器时互相抢标签页；
-- 操作时把浏览器拉到前台或切走你当前正在浏览的页面；
-- 断线重连后残留 `about:blank` 空白页和灰色孤儿标签组；
-- 改用 `chrome-devtools-mcp --autoConnect` 又会在 Chrome 144+ 反复弹远程调试确认窗。
-
-本插件通过 **CLI 按对话 ID 自动分会话 + 后台静默模式 + Skill + `PreToolUse` 防误调钩子** 一次性解决上述痛点：
-
-| 能力 | 表现 |
-| :--- | :--- |
-| **复用日常登录态** | 直接连接日常 Chrome / Edge 的 Playwright Extension，完整保留 Cookie / LocalStorage / 登录态 |
-| **多会话真并发 + 主题标签名** | 支持 `--title "点餐排查"` 或自动读取当前 Antigravity 对话标题作为彩色标签组名称（同名并发自动防冲突），告别冰冷的随机哈希名，多对话并行互不抢页 |
-| **后台静默不打扰** | 默认 `PLAYWRIGHT_MCP_BACKGROUND=true` 与 `~/.playwright/cli.config.json`，不切换用户当前活动标签页、不抢占前台窗口焦点 |
-| **免弹窗自动授权** | 自动读取扩展 Token，告别每次连接弹确认页 |
-| **接口与 Console 排错** | 无需手动开 F12，直接抓取 `requests` / `request-headers` / `request-body` / `response-body` / `console` |
-| **任务结束干净清页** | `pw-browser close` 自动关闭本会话临时页签并分离，不留灰色孤儿标签组 |
-| **上游依赖自动更新** | 内置 GitHub Actions 每日追踪 `@playwright/cli`、`@playwright/mcp`、`playwright-core` 与 `Playwright Extension`，有新版自动验证兼容性并发布新 Release |
-
----
-
-## 常用命令速查
+## Command Reference
 
 ```bash
-# 初始化、诊断与配置
-pw-browser init                       # 交互式引导（选 Chrome/Edge、装扩展、配 Token）
-pw-browser doctor                     # 检查环境状态（加 --json 输出结构化结果）
-pw-browser set-browser msedge         # 切换默认浏览器为 Edge（chrome | msedge）
-pw-browser open-extension-store       # 打开 Playwright Extension 商店安装页
-pw-browser open-token-page            # 打开扩展 Manage clients 页面复制 Token
-pw-browser set-token "<你的Token>"     # 保存 Token 到 ~/.playwright/extension-token (0600)
-pw-browser upgrade                    # 一键更新插件与 @playwright/cli 到最新版
+# Setup, diagnostics & preferences
+pw-browser init                           # Interactive onboarding wizard (browser, extension, token)
+pw-browser doctor [--json]                # Verify Chrome/Edge extension, token, CLI & background config
+pw-browser set-browser chrome|msedge      # Persist default browser channel
+pw-browser open-extension-store           # Open Chrome Web Store Playwright Extension page
+pw-browser open-token-page                # Open extension Manage clients page to copy token
+pw-browser set-token "<TOKEN>"            # Save token securely to ~/.playwright/extension-token (0600)
+pw-browser upgrade                        # Pull latest plugin release & upgrade @playwright/cli
 
-# 打开/跳转页面（自动按当前对话标题或 --title 生成彩色主题标签组，后台静默运行）
-pw-browser --title "点餐菜单排查" goto "https://example.com"
-pw-browser goto "https://example.com"   # 省略 --title 时自动使用当前 Antigravity 对话标题
-
-# 页面快照与交互
-pw-browser snapshot
+# Navigation & interaction (auto-attaches isolated background session)
+pw-browser --title "Checkout Debug" goto "https://example.com"
+pw-browser goto "https://example.com"     # Auto-uses current Antigravity conversation title
+pw-browser snapshot                       # Accessibility tree snapshot with element refs (e.g. e12)
 pw-browser click e12
-pw-browser fill e5 "关键词"
-pw-browser eval "() => location.href"
+pw-browser fill e5 "query"
+pw-browser eval "() => document.title"
+pw-browser screenshot --filename ./page.png
 
-# 接口抓包与控制台报错
-pw-browser requests
-pw-browser request 7
+# Network / API & Console debugging
+pw-browser requests                       # List captured XHR/fetch requests (numbered)
+pw-browser requests --static              # Include document & static asset requests
+pw-browser request 7                      # Full summary for request #7
+pw-browser request-headers 7
 pw-browser request-body 7
 pw-browser response-body 7
-pw-browser console error
+pw-browser console error                  # Filter console output (error|warning|info|debug)
 
-# 同会话多标签页管理
+# Multi-tab & lifecycle
 pw-browser tab-list
 pw-browser tab-new "https://example.com/page-2"
 pw-browser tab-select 1
+pw-browser close                          # Close only this session's tabs and detach cleanly
+pw-browser detach                         # Detach while keeping tabs open for manual review
+pw-browser list                           # List all active sessions
 
-# 任务结束清理
-pw-browser close        # 关闭本会话临时标签页并分离（推荐默认）
-pw-browser detach       # 仅分离但保留标签页供人工查看
-pw-browser list         # 查看全部活跃会话
-
-# 特殊参数
+# Optional flags
 pw-browser --browser msedge goto "https://example.com"
 pw-browser --color blue goto "https://example.com"
-pw-browser --foreground goto "https://example.com"  # 需要前台显示时
-pw-browser -s=custom-name goto "https://example.com"
+pw-browser --foreground goto "https://example.com"
 ```
 
 ---
 
-## 上游依赖自动联动更新
+## Automated Upstream Sync
 
-本仓库内置 [upstream-versions.json](./upstream-versions.json)、[scripts/check-upstream.mjs](./scripts/check-upstream.mjs) 和 [.github/workflows/upstream-sync.yml](./.github/workflows/upstream-sync.yml)：
+This repository tracks upstream Playwright releases automatically via [upstream-versions.json](upstream-versions.json), [scripts/check-upstream.mjs](scripts/check-upstream.mjs), and [.github/workflows/upstream-sync.yml](.github/workflows/upstream-sync.yml):
 
-1. **GitHub 侧自动同步**：每天 `02:00 UTC`（北京时间 `10:00`）自动检测以下上游组件是否有新版本（也可在 GitHub Actions 页面随时手动触发）：
-   - `@playwright/cli`（npm）
-   - `@playwright/mcp`（npm）
-   - `playwright-core`（npm）
-   - `Playwright Extension`（`microsoft/playwright` 上游扩展版本）
-2. **兼容性门禁**：发现新版后，自动更新版本记录并运行 `npm run test:compat`，验证 `--extension`、`--session`、`--session-color`、`detach --close-tabs`、`requests`、`request-body`、`response-body`、`console` 等核心接口未发生破坏性变更；测试通过后自动递增插件版本号、写入 [CHANGELOG.md](./CHANGELOG.md)、推送 `main` 并发布新的 GitHub Release。
-3. **本机一键同步最新**：
+1. **Daily check (`02:00 UTC` + manual dispatch)**: Monitors `@playwright/cli`, `@playwright/mcp`, `playwright-core`, and Chrome `Playwright Extension`.
+2. **Compatibility gate**: Before releasing any bump, CI installs the new `@playwright/cli` and runs `npm run test:compat` to verify all required flags and subcommands (`--extension`, `--session`, `--session-color`, `detach --close-tabs`, `requests`, `request-body`, `response-body`, `console`).
+3. **Auto-release**: If compatibility passes, the workflow bumps `plugin.json` & `package.json`, updates [CHANGELOG.md](CHANGELOG.md), pushes `main`, and publishes a new GitHub Release tag.
+4. **Update locally anytime**:
    ```bash
    pw-browser upgrade
    ```
 
 ---
 
-## 使用边界与排障
+## Known Boundaries & Troubleshooting
 
-- **同域名共享登录态**：多个并发会话的标签页和焦点已完全隔离，但仍共用同一个浏览器 Profile 的 Cookie/Storage；请避免两个并发对话在**同一域名**下同时执行切账号、退出登录或切换全局租户/门店上下文的操作。
-- **不要在受控页签手动按 F12**：Chromium 限制单页签同一时间只能挂载一个 `chrome.debugger`；若出现挂载失败或断连，请先关闭该标签页手动打开的 F12 DevTools。
-- **浏览器顶部调试提示条**：浏览器顶部会出现原生的“Playwright Extension 已开始调试此浏览器”提示条（浏览器安全机制无法隐藏），请勿点击横幅上的“取消”，否则会断开全部活跃会话。
-- **临时回退 Playwright MCP**：本插件的 `PreToolUse` 钩子默认拦截旧会话对单例 Playwright MCP 的误调并引导改用 `pw-browser`；若确需临时回退，只需在对话消息中明确写上 `Playwright MCP` 或 `回退 MCP` 即可自动放行。
+- **Shared browser profile cookies**: Tabs and focus are strictly isolated per session, but concurrent sessions share the same browser profile's cookies and storage. Avoid running concurrent account switches, logouts, or global tenant switches on the **same origin**.
+- **Manual F12 DevTools conflict**: Chromium allows only one `chrome.debugger` attachment per tab. Close manual F12 on the target controlled tab if attachment drops.
+- **Browser debugging banner**: Chrome/Edge displays a native *"Playwright Extension started debugging this browser"* info bar for security. Do **not** click **Cancel**, or all active sessions will disconnect.
+- **Adopting an already-open tab**: Drag any existing browser tab into the session's colored tab group — the extension transfers ownership automatically so `pw-browser tab-list` / `tab-select` can control it immediately.
+- **Temporary Playwright MCP fallback**: To bypass the `PreToolUse` redirect hook for a single turn, explicitly mention `Playwright MCP` in your prompt.
 
 ---
 
 ## License
 
-[MIT](./LICENSE)
+[MIT](LICENSE)
