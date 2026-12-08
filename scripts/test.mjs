@@ -2,15 +2,22 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import {
   defaultSessionName,
+  deriveTopicFromUrl,
+  extractOpenSessionNamesFromJson,
+  loadSavedBrowserChannel,
   parseWrapperArgs,
+  resolveDefaultBrowser,
   resolvePlaywrightCli,
+  resolveSmartSessionName,
   sanitizeSessionName,
+  saveBrowserChannel,
 } from "../bin/pw-browser.mjs";
 import { evaluateHookPayload } from "./hook-pre-tool-use.mjs";
 import { bumpPatch } from "./check-upstream.mjs";
@@ -98,16 +105,19 @@ function testNoPersonalPathsOrSecrets() {
     "package.json",
     "hooks.json",
     "upstream-versions.json",
+    "INSTALL.md",
     "README.md",
     "CHANGELOG.md",
     "rules/AGENTS.md",
     "skills/playwright-browser/SKILL.md",
     "bin/pw-browser.mjs",
     "scripts/hook-pre-tool-use.mjs",
+    "scripts/init.mjs",
     "scripts/setup.mjs",
     "scripts/check-upstream.mjs",
   ];
   for (const rel of filesToScan) {
+    assert.ok(fs.existsSync(path.join(PLUGIN_ROOT, rel)), `Expected file missing: ${rel}`);
     const content = fs.readFileSync(path.join(PLUGIN_ROOT, rel), "utf8");
     assert.ok(!/\/Users\/[a-zA-Z0-9._-]+\//.test(content), `Personal path found in ${rel}`);
     assert.ok(!/ubI09zRJEi/.test(content), `Personal token leaked in ${rel}`);
@@ -115,8 +125,18 @@ function testNoPersonalPathsOrSecrets() {
   console.log("PASS no personal paths or leaked secrets");
 }
 
-function testWrapperParsing() {
-  assert.equal(sanitizeSessionName("agy 1234/abc!"), "agy-1234-abc");
+async function testWrapperParsing() {
+  assert.equal(sanitizeSessionName("点餐菜单排查 / H5"), "点餐菜单排查 H5");
+  assert.equal(sanitizeSessionName("Playwright 扩展空白标签与多会话冲突解析"), "Playwright 扩展空白");
+  assert.equal(deriveTopicFromUrl("https://opms.qimai.shop/list"), "opms.qimai");
+  const openFromBrowsers = extractOpenSessionNamesFromJson({
+    browsers: [
+      { name: "主题标签实测", status: "open" },
+      { name: "已关闭会话", status: "stopped" },
+    ],
+  });
+  assert.ok(openFromBrowsers.has("主题标签实测"));
+  assert.ok(!openFromBrowsers.has("已关闭会话"));
   assert.equal(
     defaultSessionName({ ANTIGRAVITY_CONVERSATION_ID: "2256ab77-d069-4ce9-8410-05622add7656" }),
     "agy-2256ab77"
@@ -127,15 +147,102 @@ function testWrapperParsing() {
   );
 
   const parsed = parseWrapperArgs(
-    ["--color", "blue", "-s=my-tab", "--foreground", "goto", "https://example.com"],
-    {}
+    ["--browser", "msedge", "--title", "点餐排查", "--color", "blue", "--foreground", "goto", "https://example.com"],
+    {},
+    "chrome"
   );
-  assert.equal(parsed.session, "my-tab");
+  assert.equal(parsed.browser, "msedge");
+  assert.equal(parsed.title, "点餐排查");
+  assert.equal(parsed.session, "点餐排查");
   assert.equal(parsed.color, "blue");
   assert.equal(parsed.foreground, true);
   assert.deepEqual(parsed.rest, ["goto", "https://example.com"]);
 
-  console.log("PASS pw-browser argument & session parsing");
+  // Test smart topic session resolution, sticky binding, and concurrent collision disambiguation
+  const tmpMapDir = path.join(os.tmpdir(), `pw-browser-test-map-${Date.now()}`);
+  try {
+    const open = new Set();
+    const s1 = await resolveSmartSessionName(
+      parseWrapperArgs(["goto", "https://example.com"], {}, "chrome"),
+      null,
+      { ANTIGRAVITY_CONVERSATION_ID: "1111aaaa-0000" },
+      "goto",
+      ["https://example.com"],
+      {
+        mapDir: tmpMapDir,
+        fetchTitle: async () => "点餐菜单核对",
+        getOpenSessions: () => open,
+      }
+    );
+    assert.equal(s1, "点餐菜单核对");
+    open.add(s1);
+
+    // Same conversation reuses sticky session even if title changes later
+    const s1Again = await resolveSmartSessionName(
+      parseWrapperArgs(["snapshot"], {}, "chrome"),
+      null,
+      { ANTIGRAVITY_CONVERSATION_ID: "1111aaaa-0000" },
+      "snapshot",
+      [],
+      {
+        mapDir: tmpMapDir,
+        fetchTitle: async () => "改后的标题",
+        getOpenSessions: () => open,
+      }
+    );
+    assert.equal(s1Again, "点餐菜单核对");
+
+    // Second concurrent conversation with identical title gets auto-disambiguated
+    const s2 = await resolveSmartSessionName(
+      parseWrapperArgs(["goto", "https://example.org"], {}, "chrome"),
+      null,
+      { ANTIGRAVITY_CONVERSATION_ID: "2222bbbb-0000" },
+      "goto",
+      ["https://example.org"],
+      {
+        mapDir: tmpMapDir,
+        fetchTitle: async () => "点餐菜单核对",
+        getOpenSessions: () => open,
+      }
+    );
+    assert.equal(s2, "点餐菜单核对-2222");
+  } finally {
+    fs.rmSync(tmpMapDir, { recursive: true, force: true });
+  }
+
+  // Test browser preference persistence & auto-fallback to msedge
+  const tmpPrefs = path.join(os.tmpdir(), `pw-browser-test-prefs-${Date.now()}.json`);
+  try {
+    saveBrowserChannel("msedge", tmpPrefs);
+    assert.equal(loadSavedBrowserChannel(tmpPrefs), "msedge");
+    assert.equal(resolveDefaultBrowser({}, tmpPrefs), "msedge");
+    assert.equal(resolveDefaultBrowser({ PW_BROWSER_CHANNEL: "chrome" }, tmpPrefs), "chrome");
+  } finally {
+    fs.rmSync(tmpPrefs, { force: true });
+  }
+
+  // Test auto-detection prefers browser with extension installed
+  assert.equal(
+    resolveDefaultBrowser({}, "/nonexistent/prefs.json", {
+      chrome: { browserInstalled: true, extensionInstalled: false },
+      msedge: { browserInstalled: true, extensionInstalled: true },
+    }),
+    "msedge"
+  );
+
+  // Test doctor --json outputs valid JSON contract
+  const doctorProc = spawnSync(
+    process.execPath,
+    [path.join(PLUGIN_ROOT, "bin", "pw-browser.mjs"), "doctor", "--json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(doctorProc.status, 0, `doctor --json failed: ${doctorProc.stderr}`);
+  const report = JSON.parse(doctorProc.stdout);
+  assert.equal(report.plugin.name, "agy-playwright-browser");
+  assert.ok("chrome" in report.browsers && "msedge" in report.browsers);
+  assert.ok(Array.isArray(report.nextSteps));
+
+  console.log("PASS pw-browser argument, topic naming, Edge channel, and doctor --json tests");
 }
 
 function testPreToolUseHook() {
@@ -234,7 +341,7 @@ function testPlaywrightCliCompatibility() {
 
 testManifestsAndStructure();
 testNoPersonalPathsOrSecrets();
-testWrapperParsing();
+await testWrapperParsing();
 testPreToolUseHook();
 testUpstreamHelpers();
 if (runCompat) {

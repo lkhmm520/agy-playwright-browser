@@ -14,6 +14,7 @@ const args = new Set(process.argv.slice(2));
 const isUpgrade = args.has("--upgrade");
 const skipGlobalInstall = args.has("--skip-npm");
 const skipLink = args.has("--skip-link");
+const quietDoctor = args.has("--quiet-doctor");
 
 function readJsonSafe(p) {
   try {
@@ -102,6 +103,10 @@ function main() {
   installPlaywrightCli();
   ensureGlobalCliConfig();
   linkBinary();
+
+  if (quietDoctor) {
+    return;
+  }
 
   console.log("\nRunning environment doctor...\n");
   const doctor = spawnSync(process.execPath, [path.join(PLUGIN_ROOT, "bin", "pw-browser.mjs"), "doctor"], {

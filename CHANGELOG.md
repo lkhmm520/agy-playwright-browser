@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.1.0] - 2026-12-08
+
+### Added
+- Topic-aware Chrome/Edge tab group naming: supports `--title` / `--topic`, automatically queries the current Antigravity conversation title when omitted (falling back to URL hostname), binds the topic name per conversation, and auto-disambiguates if two concurrent conversations share the same title.
+- Full Microsoft Edge (`msedge`) detection and persistent default browser selection (`pw-browser set-browser chrome|msedge`, saved to `~/.playwright/pw-browser.json`).
+- Interactive onboarding wizard (`pw-browser init` / `scripts/init.mjs`) that selects Chrome or Edge, opens the Playwright Extension store page and waits for installation, opens the `Manage clients` page, and guides saving the Auth Token.
+- Structured diagnostics (`pw-browser doctor --json`) and guided helper commands (`pw-browser open-extension-store`, `pw-browser open-token-page`).
+- AI-agent-ready installation guide (`INSTALL.md`), updated `README.md` with browser compatibility matrix & copy-paste AI install prompt, and first-time onboarding guidance in `SKILL.md`.
+
 ## [1.0.0] - 2026-12-08
 
 ### Added
