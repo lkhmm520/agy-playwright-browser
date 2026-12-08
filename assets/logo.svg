@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="14" y1="14" x2="114" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <linearGradient id="tabBlue" x1="24" y1="30" x2="100" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="tabGreen" x1="36" y1="54" x2="104" y2="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="104" height="104" rx="24" fill="url(#bg)" stroke="#334155" stroke-width="2"/>
+  <rect x="24" y="28" width="60" height="44" rx="10" fill="#1E3A5F" stroke="url(#tabBlue)" stroke-width="3"/>
+  <rect x="30" y="34" width="22" height="6" rx="3" fill="#38BDF8"/>
+  <circle cx="74" cy="37" r="3" fill="#A855F7"/>
+  <rect x="44" y="54" width="60" height="46" rx="10" fill="#0B2E26" stroke="url(#tabGreen)" stroke-width="3"/>
+  <rect x="50" y="60" width="26" height="6" rx="3" fill="#34D399"/>
+  <circle cx="94" cy="63" r="3" fill="#F59E0B"/>
+  <path d="M58 83L66 75L73 82L87 69" stroke="#E2E8F0" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="87" cy="69" r="3.5" fill="#34D399"/>
+</svg>

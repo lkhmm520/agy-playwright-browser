@@ -1,0 +1,16 @@
+{
+  "agy-playwright-browser-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "call_mcp_tool|mcp_tool|mcp_playwright_.*|browser_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./scripts/hook-pre-tool-use.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

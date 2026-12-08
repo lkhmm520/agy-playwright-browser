@@ -1,0 +1,18 @@
+{
+  "name": "agy-playwright-browser",
+  "displayName": "Playwright Browser",
+  "version": "1.0.0",
+  "description": "Multi-session concurrent, background-silent, token-authenticated Chrome control for Antigravity powered by @playwright/cli and Playwright Extension.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "lkhmm520",
+    "url": "https://github.com/lkhmm520"
+  },
+  "homepage": "https://github.com/lkhmm520/agy-playwright-browser",
+  "repository": "https://github.com/lkhmm520/agy-playwright-browser",
+  "suggestedPrompts": [
+    "Open my logged-in admin page in the background and inspect failing API requests",
+    "Check my Chrome Playwright Extension, token, and pw-browser setup with doctor",
+    "Run two parallel browser verification flows without disturbing my active Chrome tab"
+  ]
+}
