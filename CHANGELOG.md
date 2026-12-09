@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.1] - 2026-12-09
+
+### Upstream Sync
+- Update `playwright-extension`: `0.6.0` -> `0.7.0`
+
 ## [1.1.0] - 2026-12-08
 
 ### Added
