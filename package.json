@@ -1,6 +1,6 @@
 {
   "name": "agy-playwright-browser",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "Multi-session concurrent, background-silent, token-authenticated Chrome & Edge control plugin for Google Antigravity powered by @playwright/cli and Playwright Extension.",
   "type": "module",
   "license": "MIT",
@@ -27,10 +27,10 @@
     "sync-upstream": "node ./scripts/check-upstream.mjs --apply"
   },
   "dependencies": {
-    "@playwright/cli": "0.1.25"
+    "@playwright/cli": "0.1.26"
   },
   "devDependencies": {
-    "@playwright/mcp": "0.0.86"
+    "@playwright/mcp": "0.0.87"
   },
   "keywords": [
     "antigravity",

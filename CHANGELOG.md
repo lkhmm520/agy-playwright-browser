@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.3] - 2026-12-11
+
+### Upstream Sync
+- Update `@playwright/cli`: `0.1.25` -> `0.1.26`
+- Update `@playwright/mcp`: `0.0.86` -> `0.0.87`
+- Update `playwright-core`: `1.66.0-alpha-2026-11-18` -> `1.66.0-alpha-2026-12-10`
+
 ## [1.1.2] - 2026-12-11
 
 ### Fixed (Windows & Cross-Platform)

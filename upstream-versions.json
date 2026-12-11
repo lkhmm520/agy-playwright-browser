@@ -1,11 +1,11 @@
 {
   "tracked": {
-    "@playwright/cli": "0.1.25",
-    "@playwright/mcp": "0.0.86",
-    "playwright-core": "1.66.0-alpha-2026-11-18",
+    "@playwright/cli": "0.1.26",
+    "@playwright/mcp": "0.0.87",
+    "playwright-core": "1.66.0-alpha-2026-12-10",
     "playwright-extension": "0.7.0"
   },
   "extensionId": "mmlmfjhmonkocbjadbfplnigmagldckm",
   "extensionStoreUrl": "https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm",
-  "checkedAt": "2026-12-09T14:04:14.909Z"
+  "checkedAt": "2026-12-11T17:29:23.330Z"
 }
