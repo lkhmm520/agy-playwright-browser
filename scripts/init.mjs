@@ -13,6 +13,7 @@ import {
   collectDoctorReport,
   detectBrowsers,
   loadExtensionToken,
+  normalizeExtensionToken,
   openUrlInBrowser,
   resolveDefaultBrowser,
   resolvePlaywrightCli,
@@ -118,7 +119,8 @@ async function main() {
         openUrlInBrowser(EXTENSION_MANAGE_URL, chosenBrowser);
         console.log(`Opened: ${EXTENSION_MANAGE_URL}`);
       }
-      const token = (await rl.question("Paste your Playwright Extension Auth Token (leave empty to skip): ")).trim();
+      const rawToken = await rl.question("Paste your Playwright Extension Auth Token (leave empty to skip): ");
+      const token = normalizeExtensionToken(rawToken);
       if (token) {
         const tokenFile = path.join(os.homedir(), ".playwright", "extension-token");
         fs.mkdirSync(path.dirname(tokenFile), { recursive: true });

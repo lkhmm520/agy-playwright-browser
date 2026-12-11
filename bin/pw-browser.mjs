@@ -100,6 +100,7 @@ export function getBrowserPaths(platform = process.platform, home = os.homedir()
         executables: [
           path.join(programFilesX86, "Microsoft", "Edge", "Application", "msedge.exe"),
           path.join(programFiles, "Microsoft", "Edge", "Application", "msedge.exe"),
+          path.join(localAppData, "Microsoft", "Edge", "Application", "msedge.exe"),
         ],
       },
     };
@@ -210,24 +211,75 @@ export function resolveDefaultBrowser(env = process.env, prefsPath = PREFS_FILE,
   return "chrome";
 }
 
+export function compareSemver(a, b) {
+  if (!a || !b) return 0;
+  const pa = String(a).replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+export function normalizeExtensionToken(raw) {
+  if (typeof raw !== "string") return "";
+  let s = raw.trim();
+  if (!s) return "";
+  s = s.replace(/^(?:export\s+|set\s+|\$env:)/i, "").trim();
+  s = s.replace(/^PLAYWRIGHT_MCP_EXTENSION_TOKEN\s*=\s*/i, "").trim();
+  if (
+    (s.startsWith("\"") && s.endsWith("\"") && s.length >= 2) ||
+    (s.startsWith("'") && s.endsWith("'") && s.length >= 2)
+  ) {
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
+export function unwrapWindowsPlaywrightCli(
+  binPath,
+  { platform = process.platform, nodeExecPath = process.execPath, existsSync = fs.existsSync } = {}
+) {
+  if (platform === "win32" && /\.(cmd|bat)$/i.test(binPath)) {
+    const dir = path.dirname(binPath);
+    const candidates = [
+      path.join(dir, "node_modules", "@playwright", "cli", "playwright-cli.js"),
+      path.join(dir, "..", "@playwright", "cli", "playwright-cli.js"),
+    ];
+    for (const jsEntry of candidates) {
+      if (existsSync(jsEntry)) {
+        return { cmd: nodeExecPath, prefixArgs: [jsEntry] };
+      }
+    }
+  }
+  return { cmd: binPath, prefixArgs: [] };
+}
+
 export function resolvePlaywrightCli() {
   if (process.env.PLAYWRIGHT_CLI_BIN && isExecutableFile(process.env.PLAYWRIGHT_CLI_BIN)) {
-    return { cmd: process.env.PLAYWRIGHT_CLI_BIN, prefixArgs: [], source: "env" };
+    return { ...unwrapWindowsPlaywrightCli(process.env.PLAYWRIGHT_CLI_BIN), source: "env" };
   }
 
   const binName = process.platform === "win32" ? "playwright-cli.cmd" : "playwright-cli";
   const locator = process.platform === "win32" ? "where" : "which";
-  const which = spawnSync(locator, ["playwright-cli"], { encoding: "utf8" });
+  const which = spawnSync(locator, [binName], { encoding: "utf8" });
   if (which.status === 0 && which.stdout.trim()) {
     const first = which.stdout.trim().split(/\r?\n/)[0].trim();
     if (first) {
-      return { cmd: first, prefixArgs: [], source: "PATH" };
+      return { ...unwrapWindowsPlaywrightCli(first), source: "PATH" };
     }
+  }
+
+  const localJs = path.join(PLUGIN_ROOT, "node_modules", "@playwright", "cli", "playwright-cli.js");
+  if (isExecutableFile(localJs)) {
+    return { cmd: process.execPath, prefixArgs: [localJs], source: "plugin-local" };
   }
 
   const localBin = path.join(PLUGIN_ROOT, "node_modules", ".bin", binName);
   if (isExecutableFile(localBin)) {
-    return { cmd: localBin, prefixArgs: [], source: "plugin-local" };
+    return { ...unwrapWindowsPlaywrightCli(localBin), source: "plugin-local" };
   }
 
   const extraCandidates = [
@@ -238,11 +290,21 @@ export function resolvePlaywrightCli() {
   ];
   for (const candidate of extraCandidates) {
     if (isExecutableFile(candidate)) {
-      return { cmd: candidate, prefixArgs: [], source: "common-bin" };
+      return { ...unwrapWindowsPlaywrightCli(candidate), source: "common-bin" };
     }
   }
 
   const tracked = getTrackedVersions()["@playwright/cli"] || "latest";
+  if (process.platform === "win32") {
+    const npxCliJs = path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npx-cli.js");
+    if (isExecutableFile(npxCliJs)) {
+      return {
+        cmd: process.execPath,
+        prefixArgs: [npxCliJs, "-y", `@playwright/cli@${tracked}`],
+        source: `npx(@playwright/cli@${tracked})`,
+      };
+    }
+  }
   const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
   return {
     cmd: npxCmd,
@@ -252,18 +314,19 @@ export function resolvePlaywrightCli() {
 }
 
 export function loadExtensionToken() {
-  if (process.env.PLAYWRIGHT_MCP_EXTENSION_TOKEN?.trim()) {
-    return { token: process.env.PLAYWRIGHT_MCP_EXTENSION_TOKEN.trim(), source: "env" };
+  const envToken = normalizeExtensionToken(process.env.PLAYWRIGHT_MCP_EXTENSION_TOKEN);
+  if (envToken) {
+    return { token: envToken, source: "env" };
   }
   for (const cfgPath of MCP_CONFIG_CANDIDATES) {
     const cfg = readJsonSafe(cfgPath);
-    const token = cfg?.mcpServers?.playwright?.env?.PLAYWRIGHT_MCP_EXTENSION_TOKEN;
-    if (typeof token === "string" && token.trim()) {
-      return { token: token.trim(), source: cfgPath };
+    const token = normalizeExtensionToken(cfg?.mcpServers?.playwright?.env?.PLAYWRIGHT_MCP_EXTENSION_TOKEN);
+    if (token) {
+      return { token, source: cfgPath };
     }
   }
   try {
-    const raw = fs.readFileSync(TOKEN_FILE, "utf8").trim();
+    const raw = normalizeExtensionToken(fs.readFileSync(TOKEN_FILE, "utf8"));
     if (raw) {
       return { token: raw, source: TOKEN_FILE };
     }
@@ -476,7 +539,17 @@ function resolveRelativeFileArgs(cmd, cmdArgs, callerCwd) {
 
 function runCli(cli, args, env, capture = false) {
   fs.mkdirSync(path.join(os.homedir(), ".playwright"), { recursive: true });
-  return spawnSync(cli.cmd, [...cli.prefixArgs, ...args], {
+  const fullArgs = [...cli.prefixArgs, ...args];
+  if (process.platform === "win32" && /\.(cmd|bat)$/i.test(cli.cmd)) {
+    return spawnSync("cmd.exe", ["/d", "/s", "/c", `"${cli.cmd}"`, ...fullArgs], {
+      cwd: os.homedir(),
+      env,
+      encoding: "utf8",
+      windowsVerbatimArguments: false,
+      stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit",
+    });
+  }
+  return spawnSync(cli.cmd, fullArgs, {
     cwd: os.homedir(),
     env,
     encoding: "utf8",
@@ -618,6 +691,13 @@ function ensureAttached(cli, opts, env) {
   }
   const res = runCli(cli, attachArgs, env, false);
   if (res.status !== 0) {
+    if (process.platform === "win32") {
+      console.error(
+        "\n[Windows tip] If the browser connect tab did not open or timed out:\n" +
+          "  1) Ensure Playwright Extension is enabled and updated to the latest version in Chrome/Edge.\n" +
+          "  2) If invoked from an isolated Windows desktop sandbox (e.g. Antigravity exebox), Chrome cannot receive single-instance URL handoffs across desktops — run `pw-browser.cmd` in a standard Windows terminal or disable terminal desktop isolation in client settings."
+      );
+    }
     process.exit(res.status || 1);
   }
   return false;
@@ -672,11 +752,26 @@ export function collectDoctorReport(cli, env, activeBrowser, resolvedSessionName
   const listRes = runCli(cli, ["list"], env, true);
   const activeSessionsRaw = listRes.status === 0 ? (listRes.stdout || "").trim() : "";
 
+  const trackedExtVer = tracked["playwright-extension"] || null;
+  const extensionOutdated = Boolean(
+    activeInfo?.extensionInstalled &&
+      activeInfo.extensionVersion &&
+      activeInfo.extensionVersion !== "unknown" &&
+      trackedExtVer &&
+      compareSemver(activeInfo.extensionVersion, trackedExtVer) < 0
+  );
+
   const nextSteps = [];
   if (!activeInfo?.extensionInstalled) {
     nextSteps.push({
       step: "install-extension",
       message: `Install Playwright Extension in ${activeInfo?.label || activeBrowser} from ${EXTENSION_STORE_URL}`,
+      command: `pw-browser --browser ${activeBrowser} open-extension-store`,
+    });
+  } else if (extensionOutdated) {
+    nextSteps.push({
+      step: "upgrade-extension",
+      message: `Update Playwright Extension in ${activeInfo.label} from v${activeInfo.extensionVersion} to v${trackedExtVer} (open chrome://extensions -> Developer mode -> Update)`,
       command: `pw-browser --browser ${activeBrowser} open-extension-store`,
     });
   }
@@ -697,6 +792,7 @@ export function collectDoctorReport(cli, env, activeBrowser, resolvedSessionName
 
   return {
     plugin: { name: meta.name, version: meta.version },
+    platform: process.platform,
     node: process.version,
     activeBrowser,
     playwrightCli: {
@@ -719,7 +815,8 @@ export function collectDoctorReport(cli, env, activeBrowser, resolvedSessionName
         extensionProfile: browsers.msedge.extensionProfile,
       },
     },
-    trackedExtensionVersion: tracked["playwright-extension"] || null,
+    trackedExtensionVersion: trackedExtVer,
+    extensionOutdated,
     extensionStoreUrl: EXTENSION_STORE_URL,
     extensionManageUrl: EXTENSION_MANAGE_URL,
     token: {
@@ -790,14 +887,15 @@ function runDoctor(cli, env, activeBrowser, asJson, resolvedSessionName) {
   console.log("\nActive Sessions:\n" + (report.activeSessionsRaw || "(no browsers)"));
 }
 
-function runSetToken(token) {
-  if (!token || !token.trim()) {
+function runSetToken(rawToken) {
+  const token = normalizeExtensionToken(rawToken);
+  if (!token) {
     console.error("Usage: pw-browser set-token <PLAYWRIGHT_EXTENSION_TOKEN>");
     console.error(`Run "pw-browser open-token-page" to open ${EXTENSION_MANAGE_URL} and copy your token.`);
     process.exit(1);
   }
   fs.mkdirSync(path.dirname(TOKEN_FILE), { recursive: true });
-  fs.writeFileSync(TOKEN_FILE, token.trim() + "\n", { mode: 0o600 });
+  fs.writeFileSync(TOKEN_FILE, token + "\n", { mode: 0o600 });
   if (process.platform !== "win32") {
     fs.chmodSync(TOKEN_FILE, 0o600);
   }

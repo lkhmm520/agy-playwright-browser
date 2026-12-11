@@ -195,6 +195,7 @@ This repository tracks upstream Playwright releases automatically via [upstream-
 - **Browser debugging banner**: Chrome/Edge displays a native *"Playwright Extension started debugging this browser"* info bar for security. Do **not** click **Cancel**, or all active sessions will disconnect.
 - **Adopting an already-open tab**: Drag any existing browser tab into the session's colored tab group — the extension transfers ownership automatically so `pw-browser tab-list` / `tab-select` can control it immediately.
 - **Temporary Playwright MCP fallback**: To bypass the `PreToolUse` redirect hook for a single turn, explicitly mention `Playwright MCP` in your prompt.
+- **Windows PowerShell & isolated desktop (`exebox`)**: If PowerShell's ExecutionPolicy blocks `.ps1` shims, invoke `pw-browser.cmd` instead. On Windows, if your AI client runs terminal commands inside an isolated Windows Desktop (such as Antigravity `exebox`), `chrome.exe` cannot forward the single-instance `connect.html` handoff across desktops to Chrome running on `WinSta0\Default` — run `pw-browser.cmd` from a standard Windows terminal or adjust terminal desktop isolation settings if desired.
 
 ---
 

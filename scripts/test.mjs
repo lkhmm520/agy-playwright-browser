@@ -8,16 +8,20 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import {
+  compareSemver,
   defaultSessionName,
   deriveTopicFromUrl,
   extractOpenSessionNamesFromJson,
+  getBrowserPaths,
   loadSavedBrowserChannel,
+  normalizeExtensionToken,
   parseWrapperArgs,
   resolveDefaultBrowser,
   resolvePlaywrightCli,
   resolveSmartSessionName,
   sanitizeSessionName,
   saveBrowserChannel,
+  unwrapWindowsPlaywrightCli,
 } from "../bin/pw-browser.mjs";
 import { evaluateHookPayload } from "./hook-pre-tool-use.mjs";
 import { bumpPatch } from "./check-upstream.mjs";
@@ -73,16 +77,16 @@ function testManifestsAndStructure() {
     "hook script must exist"
   );
 
-  // Verify SKILL.md frontmatter
+  // Verify SKILL.md frontmatter (LF or CRLF)
   const skillText = fs.readFileSync(
     path.join(PLUGIN_ROOT, "skills", "playwright-browser", "SKILL.md"),
     "utf8"
   );
-  assert.match(skillText, /^---\nname: playwright-browser\n/m, "SKILL.md must declare name frontmatter");
+  assert.match(skillText, /^---\r?\nname: playwright-browser\r?\n/m, "SKILL.md must declare name frontmatter");
 
   // Verify rules/AGENTS.md has no frontmatter
   const ruleText = fs.readFileSync(path.join(PLUGIN_ROOT, "rules", "AGENTS.md"), "utf8");
-  assert.ok(!ruleText.startsWith("---\n"), "rules/AGENTS.md must be plain markdown without frontmatter");
+  assert.ok(!/^---\r?\n/.test(ruleText), "rules/AGENTS.md must be plain markdown without frontmatter");
 
   // Verify upstream-versions.json matches package.json
   assert.equal(
@@ -123,6 +127,7 @@ function testNoPersonalPathsOrSecrets() {
     assert.ok(fs.existsSync(path.join(PLUGIN_ROOT, rel)), `Expected file missing: ${rel}`);
     const content = fs.readFileSync(path.join(PLUGIN_ROOT, rel), "utf8");
     assert.ok(!/\/Users\/[a-zA-Z0-9._-]+\//.test(content), `Personal path found in ${rel}`);
+    assert.ok(!/[A-Za-z]:\\Users\\[a-zA-Z0-9._-]+\\/.test(content), `Windows personal path found in ${rel}`);
     assert.ok(!/ubI09zRJEi/.test(content), `Personal token leaked in ${rel}`);
   }
   console.log("PASS no personal paths or leaked secrets");
@@ -233,6 +238,53 @@ async function testWrapperParsing() {
     "msedge"
   );
 
+  // Test token normalization (handles copied KEY=VALUE, export, $env:, quotes)
+  assert.equal(normalizeExtensionToken("abc123"), "abc123");
+  assert.equal(normalizeExtensionToken("PLAYWRIGHT_MCP_EXTENSION_TOKEN=abc123"), "abc123");
+  assert.equal(normalizeExtensionToken('export PLAYWRIGHT_MCP_EXTENSION_TOKEN="abc123"'), "abc123");
+  assert.equal(normalizeExtensionToken("$env:PLAYWRIGHT_MCP_EXTENSION_TOKEN='abc123'"), "abc123");
+  assert.equal(normalizeExtensionToken("   "), "");
+
+  // Test semver comparison for extension version checks
+  assert.equal(compareSemver("0.6.0", "0.7.0"), -1);
+  assert.equal(compareSemver("0.7.0", "0.7.0"), 0);
+  assert.equal(compareSemver("0.10.0", "0.7.0"), 1);
+
+  // Test Windows .cmd shim unwrapping (global and plugin-local) & POSIX passthrough
+  const globalShim = path.join("C:", "Program Files", "nodejs", "playwright-cli.cmd");
+  const expectedGlobalJs = path.join("C:", "Program Files", "nodejs", "node_modules", "@playwright", "cli", "playwright-cli.js");
+  assert.deepEqual(
+    unwrapWindowsPlaywrightCli(globalShim, {
+      platform: "win32",
+      nodeExecPath: "C:\\Program Files\\nodejs\\node.exe",
+      existsSync: (p) => p === expectedGlobalJs,
+    }),
+    { cmd: "C:\\Program Files\\nodejs\\node.exe", prefixArgs: [expectedGlobalJs] }
+  );
+  const localShim = path.join("C:", "plugin", "node_modules", ".bin", "playwright-cli.cmd");
+  const expectedLocalJs = path.join("C:", "plugin", "node_modules", "@playwright", "cli", "playwright-cli.js");
+  assert.deepEqual(
+    unwrapWindowsPlaywrightCli(localShim, {
+      platform: "win32",
+      nodeExecPath: "node.exe",
+      existsSync: (p) => p === expectedLocalJs,
+    }),
+    { cmd: "node.exe", prefixArgs: [expectedLocalJs] }
+  );
+  assert.deepEqual(
+    unwrapWindowsPlaywrightCli("/usr/local/bin/playwright-cli", { platform: "darwin" }),
+    { cmd: "/usr/local/bin/playwright-cli", prefixArgs: [] }
+  );
+
+  // Test Windows browser paths include user-level Chrome and Edge
+  const winBrowsers = getBrowserPaths("win32", "C:\\Users\\demo", {
+    LOCALAPPDATA: "C:\\Users\\demo\\AppData\\Local",
+    ProgramFiles: "C:\\Program Files",
+    "ProgramFiles(x86)": "C:\\Program Files (x86)",
+  });
+  assert.ok(winBrowsers.chrome.executables.some((p) => p.includes("AppData")));
+  assert.ok(winBrowsers.msedge.executables.some((p) => p.includes("AppData")));
+
   // Test doctor --json outputs valid JSON contract
   const doctorProc = spawnSync(
     process.execPath,
@@ -242,10 +294,12 @@ async function testWrapperParsing() {
   assert.equal(doctorProc.status, 0, `doctor --json failed: ${doctorProc.stderr}`);
   const report = JSON.parse(doctorProc.stdout);
   assert.equal(report.plugin.name, "agy-playwright-browser");
+  assert.equal(report.platform, process.platform);
+  assert.equal(typeof report.extensionOutdated, "boolean");
   assert.ok("chrome" in report.browsers && "msedge" in report.browsers);
   assert.ok(Array.isArray(report.nextSteps));
 
-  console.log("PASS pw-browser argument, topic naming, Edge channel, and doctor --json tests");
+  console.log("PASS pw-browser argument, topic naming, Windows shims, token, Edge channel, and doctor --json tests");
 }
 
 function testPreToolUseHook() {

@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.1.2] - 2026-12-11
+
+### Fixed (Windows & Cross-Platform)
+- `bin/pw-browser.mjs`: unwrap Windows `.cmd` shims (`playwright-cli.cmd` and `npx`) directly to their `.js` entrypoints via `node`, fixing `EINVAL` spawn errors (Node.js CVE-2024-27980), paths with spaces (`C:\Program Files\nodejs`), and `where playwright-cli` returning POSIX sh shims on Windows.
+- `scripts/setup.mjs`: invoke `npm-cli.js` directly via `process.execPath` on Windows (avoiding `spawnSync("npm.cmd")` `EINVAL`) and automatically run `npm link` on Windows to expose `pw-browser` / `pw-browser.cmd` on `PATH`.
+- `bin/pw-browser.mjs` & `scripts/init.mjs`: normalize pasted Auth Tokens automatically (`normalizeExtensionToken`), stripping `PLAYWRIGHT_MCP_EXTENSION_TOKEN=`, `export`, `set`, `$env:`, and surrounding quotes.
+- `bin/pw-browser.mjs`: detect user-level Windows Edge installations (`%LOCALAPPDATA%`), warn in `doctor` when the installed Chrome/Edge Playwright Extension is older than the tracked version (`extensionOutdated`), and print actionable Windows troubleshooting hints (including isolated desktop sandboxes such as Antigravity `exebox`) when `attach` fails.
+- `scripts/test.mjs`: make frontmatter assertions CRLF-safe and add Windows unit tests & Windows personal-path leak checks.
+
 ## [1.1.1] - 2026-12-09
 
 ### Upstream Sync

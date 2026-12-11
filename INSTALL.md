@@ -28,7 +28,7 @@ node "$PLUGIN_DIR/scripts/setup.mjs" --quiet-doctor
 该步骤会自动完成：
 1. 全局安装与插件匹配的 `@playwright/cli`（失败时自动回退到插件本地 `node_modules`）；
 2. 写入 `~/.playwright/cli.config.json`（开启 `"background": true` 与 30 分钟空闲自动分离）；
-3. 在 macOS / Linux 下软链 `~/.local/bin/pw-browser`（Windows 可在插件目录执行 `npm link`）。
+3. 在 macOS / Linux 下软链 `~/.local/bin/pw-browser`，在 Windows 下自动执行 `npm link` 暴露 `pw-browser` / `pw-browser.cmd`（若 PowerShell 执行策略限制 `.ps1` 包装脚本，请调用 `pw-browser.cmd`）。
 
 ### 第 2 步：运行结构化环境自检（AI 全自动）
 
@@ -79,7 +79,12 @@ pw-browser -s=install-check eval "() => document.title"
 pw-browser -s=install-check close
 ```
 
-若返回 `"Example Domain"` 且未弹授权窗、未抢占用户前台窗口，即表示安装与配置全部完成。向用户汇报：
+若返回 `"Example Domain"` 且未弹授权窗、未抢占用户前台窗口，即表示安装与配置全部完成。- **Windows 环境说明**：
+  - 若 PowerShell 执行策略禁止运行 `.ps1` 脚本，调用全局命令时使用 `pw-browser.cmd`（或 `node "$env:USERPROFILE\.gemini\config\plugins\agy-playwright-browser\bin\pw-browser.mjs"`）。
+  - `pw-browser set-token` 会自动清洗复制出来的 `PLAYWRIGHT_MCP_EXTENSION_TOKEN=` 前缀与引号，直接粘贴整行即可。
+  - 若 Antigravity 在 Windows 下启用了终端隔离桌面（`exebox`），从隔离桌面拉起的 `chrome.exe` 无法将 `connect.html` 转发到默认桌面（`WinSta0\Default`）正在运行的 Chrome；请在系统普通终端验证/建立会话，或按需调整客户端终端隔离设置。
+
+向用户汇报：
 - 已启用插件（附带管理链接 `[agy-playwright-browser](customization://agy-playwright-browser)`）；
 - 当前默认浏览器（Chrome 或 Edge）与 `doctor` 检查结果；
 - 后续一键更新命令：`pw-browser upgrade`。

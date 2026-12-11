@@ -1,7 +1,7 @@
 {
   "name": "agy-playwright-browser",
   "displayName": "Playwright Browser",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Multi-session concurrent, background-silent, token-authenticated Chrome & Edge control for Antigravity powered by @playwright/cli and Playwright Extension.",
   "logo": "assets/logo.svg",
   "author": {

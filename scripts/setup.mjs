@@ -29,6 +29,18 @@ function run(cmd, cmdArgs, opts = {}) {
   return spawnSync(cmd, cmdArgs, { stdio: "inherit", ...opts });
 }
 
+function runNpm(npmArgs, opts = {}) {
+  if (process.platform === "win32") {
+    const npmCliJs = path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
+    if (fs.existsSync(npmCliJs)) {
+      console.log(`> npm ${npmArgs.join(" ")}`);
+      return spawnSync(process.execPath, [npmCliJs, ...npmArgs], { stdio: "inherit", ...opts });
+    }
+    return run("npm.cmd", npmArgs, { shell: true, ...opts });
+  }
+  return run("npm", npmArgs, opts);
+}
+
 function updateGitPluginIfApplicable() {
   if (!isUpgrade) return;
   if (!fs.existsSync(path.join(PLUGIN_ROOT, ".git"))) return;
@@ -43,12 +55,11 @@ function installPlaywrightCli() {
   if (skipGlobalInstall) return;
   const upstream = readJsonSafe(path.join(PLUGIN_ROOT, "upstream-versions.json"));
   const targetVer = isUpgrade ? "latest" : (upstream?.tracked?.["@playwright/cli"] || "latest");
-  const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
   console.log(`\n[2/4] Installing @playwright/cli@${targetVer} globally...`);
-  const res = run(npmCmd, ["install", "-g", `@playwright/cli@${targetVer}`]);
+  const res = runNpm(["install", "-g", `@playwright/cli@${targetVer}`]);
   if (res.status !== 0) {
     console.warn("Warning: global npm install failed. Falling back to local plugin node_modules install...");
-    const localRes = run(npmCmd, ["install", "--omit=dev"], { cwd: PLUGIN_ROOT });
+    const localRes = runNpm(["install", "--omit=dev"], { cwd: PLUGIN_ROOT });
     if (localRes.status !== 0) {
       console.error("Error: unable to install @playwright/cli.");
       process.exit(1);
@@ -94,7 +105,13 @@ function linkBinary() {
       console.log(`Note: Add ${localBinDir} to your PATH to invoke "pw-browser" directly.`);
     }
   } else {
-    console.log("\n[4/4] Windows detected: run `npm link` inside the plugin directory to expose `pw-browser` on PATH.");
+    console.log("\n[4/4] Linking `pw-browser` globally on Windows via `npm link`...");
+    const linkRes = runNpm(["link"], { cwd: PLUGIN_ROOT });
+    if (linkRes.status === 0) {
+      console.log("Linked `pw-browser` on PATH (in PowerShell with restricted ExecutionPolicy, invoke `pw-browser.cmd`).");
+    } else {
+      console.warn("Warning: `npm link` did not succeed. You can run `npm link` manually or invoke `node bin/pw-browser.mjs`.");
+    }
   }
 }
 

@@ -195,6 +195,7 @@ pw-browser --foreground goto "https://example.com"
 - **浏览器顶部调试提示条**：浏览器顶部会显示原生的“Playwright Extension 已开始调试此浏览器”安全横幅（浏览器机制无法隐藏），请**不要点击“取消”**，否则会断开全部正在运行的会话。
 - **接管你已手动打开的业务页**：直接将该标签页拖入对应颜色的标签组即可自动移交控制权，随后可用 `pw-browser tab-list` / `tab-select` 操作。
 - **临时回退 Playwright MCP**：若个别场景确需回退旧 MCP，只需当轮对话中明确写明 `Playwright MCP` 或 `回退 MCP`，钩子会自动放行。
+- **Windows PowerShell 与隔离桌面（`exebox`）说明**：若 PowerShell 执行策略禁止直接运行 `.ps1` 脚本，请使用 `pw-browser.cmd`。另外，如果 Windows 客户端将终端命令运行在隔离桌面（如 Antigravity `exebox`），拉起的 `chrome.exe` 无法跨桌面将 `connect.html` 单实例转发给默认桌面（`WinSta0\Default`）中的 Chrome；请在系统普通终端使用 `pw-browser.cmd`，或按需在客户端设置中调整终端隔离。
 
 ---
 
